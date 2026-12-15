@@ -93,3 +93,21 @@ python sync_daemon.py [options]
 pip install -r requirements-dev.txt
 pytest -v
 ```
+
+## Inspiration & Credits
+
+`mw2garmin` combines the best ideas from two great open-source community tools into a single lightweight daemon:
+
+- **[`mhsilvav/mwgc-sync`](https://github.com/mhsilvav/mwgc-sync)** — automatic local MyWhoosh `.FIT` folder watching and background uploading.
+- **[`jdelrue/mywoosh2garmin`](https://github.com/jdelrue/mywoosh2garmin)** — `.FIT` metadata cleanup (removing bogus temperatures, backfilling missing session stats) and head-unit device spoofing for Garmin Training Load / VO2 Max.
+
+Built on top of [`garminconnect`](https://github.com/cyberjunky/python-garminconnect), [`fit-tool`](https://pypi.org/project/fit-tool/), and [`watchdog`](https://github.com/gorakhargosh/watchdog).
+
+## Disclaimer
+
+This is an independent, unofficial open-source utility and is **not** affiliated with, endorsed by, or supported by MyWhoosh, Garmin, Zwift, or Strava. Because Garmin does not offer a public personal upload API, this tool relies on Garmin Connect's unofficial API via `garminconnect`, which may change at any time. Use at your own risk.
+
+## License
+
+Released under the [MIT License](LICENSE).
+
