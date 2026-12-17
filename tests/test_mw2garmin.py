@@ -418,3 +418,26 @@ def test_cli_status_and_once_dry_run(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert rc_dry == 0
     patched_files = list((data_dir / "patched").glob("*.fit"))
     assert len(patched_files) == 1
+
+
+def test_watch_dir_persisted_across_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    watch_dir = tmp_path / "CustomMyWhooshData"
+    watch_dir.mkdir()
+    _create_sample_mywhoosh_fit(watch_dir / "MyNewActivity.fit")
+    data_dir = tmp_path / "state"
+
+    # First run with --watch-dir saves it to config.json
+    assert main(["--status", "--watch-dir", str(watch_dir), "--data-dir", str(data_dir)]) == 0
+    capsys.readouterr()
+
+    # Subsequent run without --watch-dir (like double-clicking a .bat) reuses saved folder
+    assert main(["--status", "--data-dir", str(data_dir)]) == 0
+    out = capsys.readouterr().out
+    assert str(watch_dir) in out
+
+    assert main(["--once", "--dry-run", "--data-dir", str(data_dir)]) == 0
+    assert len(list((data_dir / "patched").glob("*.fit"))) == 1
+

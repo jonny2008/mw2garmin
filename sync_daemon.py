@@ -73,6 +73,10 @@ class AppPaths:
     def log_file(self) -> Path:
         return self.data_dir / "mw2garmin.log"
 
+    @property
+    def config_file(self) -> Path:
+        return self.data_dir / "config.json"
+
 
 @dataclass(frozen=True)
 class SyncConfig:
@@ -113,6 +117,37 @@ def configure_logging(log_file: Path, verbose: bool = False) -> None:
         root.addHandler(stream_handler)
 
 
+def load_saved_watch_dir(config_file: Path) -> Path | None:
+    """Load a previously saved watch_dir from config.json if it still exists."""
+    if not config_file.is_file():
+        return None
+    try:
+        data = json.loads(config_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    raw = data.get("watch_dir") if isinstance(data, dict) else None
+    if isinstance(raw, str) and raw:
+        candidate = Path(raw).expanduser()
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def save_watch_dir(config_file: Path, watch_dir: Path) -> None:
+    """Persist watch_dir to config.json so .bat scripts reuse it automatically."""
+    data: dict[str, str] = {}
+    if config_file.is_file():
+        try:
+            existing = json.loads(config_file.read_text(encoding="utf-8"))
+            if isinstance(existing, dict):
+                data = {str(k): str(v) for k, v in existing.items()}
+        except (OSError, json.JSONDecodeError):
+            pass
+    data["watch_dir"] = str(watch_dir)
+    config_file.parent.mkdir(parents=True, exist_ok=True)
+    config_file.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
 def find_mywhoosh_dir() -> Path | None:
     """Auto-locate the MyWhoosh FIT export folder on Windows (or macOS/Linux)."""
     candidates: list[Path] = []
@@ -127,10 +162,16 @@ def find_mywhoosh_dir() -> Path | None:
                     [
                         pkg / "LocalCache" / "Local" / "MyWhoosh" / "Saved" / "MyWhoosh" / "Data",
                         pkg / "LocalState" / "MyWhoosh" / "Saved" / "MyWhoosh" / "Data",
+                        pkg / "LocalCache" / "Local" / "MyWhoosh" / "Data",
+                        pkg / "LocalState" / "Data",
                     ]
                 )
-        # Non-Store / standalone Windows installs
+        # Non-Store / standalone Windows installs & AppData\LocalLow
         candidates.append(local_root / "MyWhoosh" / "Saved" / "MyWhoosh" / "Data")
+        candidates.append(local_root.parent / "LocalLow" / "MyWhoosh" / "Saved" / "MyWhoosh" / "Data")
+
+    # Documents fallback
+    candidates.append(Path.home() / "Documents" / "MyWhoosh" / "Data")
 
     # macOS container fallback
     mac_containers = Path.home() / "Library" / "Containers"
@@ -143,6 +184,15 @@ def find_mywhoosh_dir() -> Path | None:
     for path in candidates:
         if path.is_dir():
             return path
+
+    # Last-resort bounded search inside *MyWhoosh* Store packages for MyNewActivity.fit
+    if local_app_data:
+        packages_dir = Path(local_app_data) / "Packages"
+        if packages_dir.exists():
+            for pkg in sorted(packages_dir.glob("*MyWhoosh*")):
+                for fit_path in pkg.rglob("MyNewActivity.fit"):
+                    if fit_path.is_file():
+                        return fit_path.parent
 
     return None
 
@@ -536,7 +586,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Login failed: {exc}", file=sys.stderr)
             return 1
 
-    watch_dir = args.watch_dir.expanduser() if args.watch_dir else find_mywhoosh_dir()
+    if args.watch_dir:
+        watch_dir = args.watch_dir.expanduser()
+        if watch_dir.is_dir():
+            save_watch_dir(paths.config_file, watch_dir)
+    else:
+        watch_dir = load_saved_watch_dir(paths.config_file) or find_mywhoosh_dir()
     state = UploadState(paths.state_file)
     delay = resolve_delay(args.device, args.delay)
 
